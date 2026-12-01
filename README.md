@@ -4,6 +4,14 @@
 
 **研究目标**　把预训练 π₀.₅ 蒸馏成每个动作块只调用两次 Action Expert 的策略。用闭环任务结果识别关键控制通道，让第二步优先学好这些即将执行的动作，同时用第二步的输出误差训练第一步。
 
+## 开发底座
+
+Few_expert 将 MagiclabRobotics/Inference 作为代码底座。上游源码固定在提交 [bb6934e](https://github.com/MagiclabRobotics/Inference/commit/bb6934e7a472ab2c991787c079b184f7c52342be)，收录在 [`vendor/magiclab-inference/`](vendor/magiclab-inference/) 下。普通克隆即可获取源码、依赖锁文件和测试。[上游 Apache-2.0 许可证](vendor/magiclab-inference/LICENSE)
+
+- **模型和采样。** 从 [`Pi0.compute_loss` 和 `Pi0.sample_actions`](vendor/magiclab-inference/server/openpi/models/pi0.py) 接入关键通道监督与两步采样，复用现有 Action Expert 和观测编码。
+- **配置和服务。** 从 [训练配置](vendor/magiclab-inference/server/openpi/training/config.py) 注册研究配置，经 [Policy 封装](vendor/magiclab-inference/server/openpi/policies/policy.py) 接到现有推理服务。环境配置和启动说明见 [上游中文 README](vendor/magiclab-inference/README_zh-CN.md)。
+- **基线与评测。** 保留 LIBERO 的任务判定和动作处理。论文的非均匀两步采样和联合训练仍需按 Algorithm 1 实现，作为独立基线。[论文 §3.4](https://arxiv.org/html/2609.39822v2#S3.SS4)
+
 ## 1. 问题与设定
 
 原生 π₀.₅ 默认用 10 次局部速度更新生成动作块。直接缩成两次 Euler 更新时，一次局部速度要覆盖更长的去噪区间，第一步产生的偏差只剩一次调用可修正。本项目先教两步分别走完各自的区间，再让两步共同提高执行前缀中关键通道的动作质量。主问题是，在固定两次调用和相同执行前缀下，这种训练能否提高原生任务成功率？ [OpenPI 采样实现](https://github.com/Physical-Intelligence/openpi/blob/main/src/openpi/models/pi0.py)
